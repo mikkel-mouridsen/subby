@@ -12,6 +12,7 @@ from gi.repository import Adw, Gdk, Gio, GLib, Gtk
 from ..asbplayer import AsbPlayerError, AsbPlayerServer
 from ..jimaku import AuthError, JimakuError
 from ..library import Library
+from . import onboarding
 from .generate_tab import GenerateTab
 from .jimaku_tab import JimakuTab
 from .library_tab import LibraryTab
@@ -35,7 +36,11 @@ class SubbyWindow(Adw.ApplicationWindow):
         self._build()
         self._start_asbplayer_server()
 
-        if not self.config.api_key:
+        # First launch: show the welcome + health check (which also collects the
+        # API key). After that, only nudge for a missing key.
+        if not self.config.onboarded:
+            GLib.idle_add(lambda: onboarding.present_setup(self, first_run=True))
+        elif not self.config.api_key:
             GLib.idle_add(self.jimaku.prompt_for_api_key)
 
     # ------------------------------------------------------------------
@@ -168,6 +173,7 @@ class SubbyWindow(Adw.ApplicationWindow):
         menu.append("Show log…", "win.show-log")
         section = Gio.Menu()
         section.append("Set API key…", "win.set-api-key")
+        section.append("Setup check…", "win.setup-check")
         section.append("Settings…", "win.preferences")
         section.append("Keyboard shortcuts", "win.show-help-overlay")
         section.append("About Subby", "win.about")
@@ -183,6 +189,7 @@ class SubbyWindow(Adw.ApplicationWindow):
             ("open-folder", self._action_open_folder),
             ("open-files", self._action_open_files),
             ("set-api-key", lambda: self.jimaku.prompt_for_api_key()),
+            ("setup-check", lambda: onboarding.present_setup(self, first_run=False)),
             ("preferences", self._show_settings),
             ("show-log", self._show_log),
             ("show-help-overlay", self._show_shortcuts),

@@ -50,6 +50,8 @@ def atomic_write_text(path: Path, text: str, *, mode: int | None = None) -> None
 @dataclass
 class Config:
     api_key: str = ""
+    # False until the first-run welcome / health check has been dismissed.
+    onboarded: bool = False
     last_folder: str = ""
     sync_by_default: bool = False
     prefer_ass: bool = False
