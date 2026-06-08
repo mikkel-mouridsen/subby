@@ -35,13 +35,28 @@ class FileItem(GObject.Object):
         self.episode = parse_episode_number(file.name)
 
 
-class GenerateJobItem(GObject.Object):
+class _Reactive(GObject.Object):
+    """Base for queue row wrappers.
+
+    Carries a `revision` property that the tab bumps on the main thread whenever
+    the wrapped job changes. Cells subscribe to notify::revision and re-render —
+    a reliable per-row update signal that, unlike model items-changed, can't be
+    coalesced or skipped by the view's diffing.
+    """
+
+    revision = GObject.Property(type=int, default=0)
+
+    def bump(self) -> None:
+        self.revision += 1
+
+
+class GenerateJobItem(_Reactive):
     def __init__(self, job: GenerateJob) -> None:
         super().__init__()
         self.job = job
 
 
-class SubPlzJobItem(GObject.Object):
+class SubPlzJobItem(_Reactive):
     def __init__(self, job: SubPlzJob) -> None:
         super().__init__()
         self.job = job

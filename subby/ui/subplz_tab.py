@@ -33,6 +33,7 @@ class SubPlzTab(Gtk.Box):
         self.config = win.config
 
         self._jobs: list[SubPlzJob] = []
+        self._items: dict[int, SubPlzJobItem] = {}
         self._running = False
         self._cancel: threading.Event | None = None
         self._installing = False
@@ -102,11 +103,12 @@ class SubPlzTab(Gtk.Box):
         self._view.add_css_class("data-table")
         self._view.set_show_row_separators(True)
         self._view.set_vexpand(True)
-        cells.add_column(self._view, "Folder", self._render_folder, expand=True)
-        cells.add_column(self._view, "Pair", self._render_pair, fixed_width=180)
-        cells.add_column(self._view, "Status", self._render_status, fixed_width=170)
-        cells.add_column(self._view, "Progress", self._render_progress, fixed_width=260)
-        cells.add_column(self._view, "Output", self._render_output, expand=True)
+        cells.add_reactive_column(self._view, "Folder", self._render_folder, expand=True)
+        cells.add_column(self._view, "Pair", self._render_pair, fixed_width=170)
+        cells.add_reactive_column(self._view, "Status", self._render_status, fixed_width=170)
+        cells.add_reactive_column(self._view, "Progress", self._render_progress, fixed_width=230)
+        cells.add_reactive_column(self._view, "Output", self._render_output, expand=True)
+        cells.add_reactive_column(self._view, "", self._render_actions, fixed_width=84)
 
         scroll = Gtk.ScrolledWindow(
             hscrollbar_policy=Gtk.PolicyType.AUTOMATIC,
@@ -217,20 +219,79 @@ class SubPlzTab(Gtk.Box):
         tooltip = gi.job.error if status == "failed" and gi.job.error else ""
         cells.set_status(item, icon_name, css, label_text, tooltip=tooltip)
 
+    _PROGRESS_IDLE_TEXT = {
+        "pending": "Queued",
+        "done": "Complete",
+        "failed": "—",
+        "cancelled": "—",
+    }
+
     def _render_progress(self, item: Gtk.ListItem, gi: SubPlzJobItem) -> None:
         box: Gtk.Box = item.get_child()
         cells.clear(box)
-        bar = Gtk.ProgressBar()
-        bar.set_fraction(max(0.0, min(1.0, gi.job.progress)))
-        bar.set_valign(Gtk.Align.CENTER)
-        bar.set_hexpand(True)
-        if gi.job.progress_message:
+        job = gi.job
+        if job.status == "running":
+            bar = Gtk.ProgressBar(valign=Gtk.Align.CENTER, hexpand=True)
+            bar.set_fraction(max(0.0, min(1.0, job.progress)))
             bar.set_show_text(True)
-            bar.set_text(gi.job.progress_message)
-        elif gi.job.status == "pending":
-            bar.set_show_text(True)
-            bar.set_text("queued")
-        box.append(bar)
+            bar.set_text(job.progress_message or "aligning…")
+            box.append(bar)
+            return
+        label = Gtk.Label(label=self._PROGRESS_IDLE_TEXT.get(job.status, ""), xalign=0)
+        label.add_css_class("dim-label")
+        box.append(label)
+
+    def _render_actions(self, item: Gtk.ListItem, gi: SubPlzJobItem) -> None:
+        box: Gtk.Box = item.get_child()
+        cells.clear(box)
+        job = gi.job
+        if self._running and job.status == "running":
+            return
+        if job.status in ("failed", "cancelled"):
+            box.append(
+                self._row_button(
+                    "view-refresh-symbolic", "Retry", lambda j=job: self._retry_job(j)
+                )
+            )
+        box.append(
+            self._row_button(
+                "list-remove-symbolic",
+                "Remove from queue",
+                lambda j=job: self._remove_job(j),
+            )
+        )
+
+    def _row_button(self, icon: str, tooltip: str, on_click) -> Gtk.Button:
+        btn = Gtk.Button.new_from_icon_name(icon)
+        btn.add_css_class("flat")
+        btn.set_valign(Gtk.Align.CENTER)
+        btn.set_tooltip_text(tooltip)
+        btn.connect("clicked", lambda *_: on_click())
+        return btn
+
+    def _remove_job(self, job: SubPlzJob) -> None:
+        if self._running and job.status == "running":
+            self._toast("That job is running — cancel the run first.")
+            return
+        item = self._items.pop(id(job), None)
+        if job in self._jobs:
+            self._jobs.remove(job)
+        if item is not None:
+            found, pos = self._store.find(item)
+            if found:
+                self._store.remove(pos)
+        self._update_state()
+
+    def _retry_job(self, job: SubPlzJob) -> None:
+        job.status = "pending"
+        job.progress = 0.0
+        job.progress_message = ""
+        job.error = ""
+        job.output_paths = []
+        job.started_at = 0.0
+        job.finished_at = 0.0
+        self._refresh_row(job)
+        self._update_state()
 
     def _render_output(self, item: Gtk.ListItem, gi: SubPlzJobItem) -> None:
         box: Gtk.Box = item.get_child()
@@ -299,8 +360,10 @@ class SubPlzTab(Gtk.Box):
                 self._toast(f"No text/ebook in {folder.name}")
                 continue
             job = SubPlzJob(folder=folder)
+            item = SubPlzJobItem(job)
             self._jobs.append(job)
-            self._store.append(SubPlzJobItem(job))
+            self._items[id(job)] = item
+            self._store.append(item)
             added += 1
             self.config.subplz_last_folder = str(folder.parent)
         if added:
@@ -313,6 +376,7 @@ class SubPlzTab(Gtk.Box):
             self._toast("Wait for the current run to finish first.")
             return
         self._jobs.clear()
+        self._items.clear()
         self._store.remove_all()
         self._update_state()
 
@@ -375,11 +439,9 @@ class SubPlzTab(Gtk.Box):
         self._install_btn.set_sensitive(show_install)
 
     def _refresh_row(self, job: SubPlzJob) -> None:
-        for i in range(self._store.get_n_items()):
-            item: SubPlzJobItem = self._store.get_item(i)
-            if item.job is job:
-                self._store.items_changed(i, 1, 1)
-                break
+        item = self._items.get(id(job))
+        if item is not None:
+            item.bump()
 
     # ------------------------------------------------------------------
     # Install

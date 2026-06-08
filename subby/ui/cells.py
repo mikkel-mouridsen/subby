@@ -8,8 +8,13 @@ visually consistent.
 from __future__ import annotations
 
 from typing import Callable
+from weakref import WeakKeyDictionary
 
 from gi.repository import Gtk
+
+# Tracks the notify::revision handler connected for each bound list item so it
+# can be disconnected when the item is recycled (see add_reactive_column).
+_REACTIVE_HANDLERS: "WeakKeyDictionary" = WeakKeyDictionary()
 
 
 def make_cell() -> Gtk.Widget:
@@ -87,6 +92,45 @@ def add_column(
     factory = Gtk.SignalListItemFactory()
     factory.connect("setup", lambda _f, item: item.set_child(make_cell()))
     factory.connect("bind", lambda _f, item: bind(item, item.get_item()))
+    col = Gtk.ColumnViewColumn(title=title, factory=factory)
+    if fixed_width:
+        col.set_fixed_width(fixed_width)
+    col.set_expand(expand)
+    view.append_column(col)
+    return col
+
+
+def add_reactive_column(
+    view: Gtk.ColumnView,
+    title: str,
+    bind: Callable[[Gtk.ListItem, object], None],
+    *,
+    fixed_width: int | None = None,
+    expand: bool = False,
+) -> Gtk.ColumnViewColumn:
+    """Like add_column, but re-runs `bind` whenever the bound row object emits
+    notify::revision. Row objects must expose a `revision` GObject property (see
+    models._Reactive); calling `obj.bump()` on the main thread then refreshes
+    every reactive cell for that row — without relying on the model emitting
+    items-changed, which the view may coalesce or skip.
+    """
+    factory = Gtk.SignalListItemFactory()
+    factory.connect("setup", lambda _f, item: item.set_child(make_cell()))
+
+    def on_bind(_f, item: Gtk.ListItem) -> None:
+        obj = item.get_item()
+        bind(item, obj)
+        handler = obj.connect("notify::revision", lambda *_: bind(item, obj))
+        _REACTIVE_HANDLERS[item] = (obj, handler)
+
+    def on_unbind(_f, item: Gtk.ListItem) -> None:
+        record = _REACTIVE_HANDLERS.pop(item, None)
+        if record is not None:
+            obj, handler = record
+            obj.disconnect(handler)
+
+    factory.connect("bind", on_bind)
+    factory.connect("unbind", on_unbind)
     col = Gtk.ColumnViewColumn(title=title, factory=factory)
     if fixed_width:
         col.set_fixed_width(fixed_width)
