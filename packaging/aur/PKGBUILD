@@ -1,0 +1,48 @@
+# Maintainer: Mikkel Mouridsen <mikkellodberg@gmail.com>
+pkgname=subby
+pkgver=0.1.0
+pkgrel=1
+pkgdesc="Download, generate and sync Japanese anime subtitles (GTK4/libadwaita)"
+arch=('any')
+url="https://github.com/mikkel-mouridsen/subby"
+license=('MIT')
+depends=(
+  'python'
+  'gtk4'
+  'libadwaita'
+  'python-gobject'
+  'python-requests'
+  'ffmpeg'
+)
+optdepends=(
+  'yt-dlp: download audio from YouTube in the Generate tab'
+  'deno: JS runtime for yt-dlp YouTube challenge solver (node also works)'
+  'python-faster-whisper: Whisper transcription in the Generate tab'
+  'python-ffsubsync: sync subtitles to video'
+  'python-py7zr: extract .7z subtitle archives from Jimaku'
+  'python-srt: SRT parsing helpers'
+  'uv: install SubPlz for the Read-Along tab'
+)
+makedepends=('python-build' 'python-installer' 'python-wheel' 'python-hatchling')
+source=("$pkgname-$pkgver.tar.gz::$url/archive/refs/tags/v$pkgver.tar.gz")
+sha256sums=('SKIP')
+
+_appid="io.github.mikkel_mouridsen.Subby"
+
+build() {
+  cd "$pkgname-$pkgver"
+  python -m build --wheel --no-isolation
+}
+
+package() {
+  cd "$pkgname-$pkgver"
+  python -m installer --destdir="$pkgdir" dist/*.whl
+
+  install -Dm644 "data/icons/$_appid.svg" \
+    "$pkgdir/usr/share/icons/hicolor/scalable/apps/$_appid.svg"
+  install -Dm644 "data/$_appid.desktop" \
+    "$pkgdir/usr/share/applications/$_appid.desktop"
+  install -Dm644 "data/$_appid.metainfo.xml" \
+    "$pkgdir/usr/share/metainfo/$_appid.metainfo.xml"
+  install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}

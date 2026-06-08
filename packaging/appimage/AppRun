@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+# AppImage entry point. Points Python, GObject-Introspection and the dynamic
+# loader at the bundled copies inside the AppDir, then launches Subby.
+set -e
+HERE="$(dirname "$(readlink -f "${0}")")"
+
+export PATH="${HERE}/usr/bin:${PATH}"
+export LD_LIBRARY_PATH="${HERE}/usr/lib:${HERE}/usr/lib/x86_64-linux-gnu:${LD_LIBRARY_PATH:-}"
+export GI_TYPELIB_PATH="${HERE}/usr/lib/girepository-1.0:${HERE}/usr/lib/x86_64-linux-gnu/girepository-1.0:${GI_TYPELIB_PATH:-}"
+export XDG_DATA_DIRS="${HERE}/usr/share:${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
+export GSETTINGS_SCHEMA_DIR="${HERE}/usr/share/glib-2.0/schemas:${GSETTINGS_SCHEMA_DIR:-}"
+export PYTHONPATH="${HERE}/usr/lib/python3/site-packages:${PYTHONPATH:-}"
+
+exec "${HERE}/usr/bin/python3" -m subby "$@"

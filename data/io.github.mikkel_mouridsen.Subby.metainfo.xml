@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.mikkel_mouridsen.Subby</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT</project_license>
+
+  <name>Subby</name>
+  <summary>Download, generate and sync Japanese anime subtitles</summary>
+
+  <description>
+    <p>
+      Subby is a GTK4 / libadwaita desktop app for working with Japanese anime
+      subtitles, aimed at language learners.
+    </p>
+    <ul>
+      <li>Download subtitles from Jimaku and match them to your episodes by episode number</li>
+      <li>Generate Japanese subtitles from audio or YouTube with Whisper</li>
+      <li>Create read-along subtitles from audiobooks with SubPlz</li>
+      <li>Sync subtitles to your video with ffsubsync</li>
+      <li>Send any subtitle straight to asbplayer over its WebSocket API</li>
+    </ul>
+  </description>
+
+  <launchable type="desktop-id">io.github.mikkel_mouridsen.Subby.desktop</launchable>
+
+  <url type="homepage">https://github.com/mikkel-mouridsen/subby</url>
+  <url type="bugtracker">https://github.com/mikkel-mouridsen/subby/issues</url>
+
+  <developer id="io.github.mikkel_mouridsen">
+    <name>Mikkel Mouridsen</name>
+  </developer>
+
+  <content_rating type="oars-1.1"/>
+
+  <categories>
+    <category>AudioVideo</category>
+    <category>Utility</category>
+  </categories>
+
+  <keywords>
+    <keyword>subtitle</keyword>
+    <keyword>anime</keyword>
+    <keyword>jimaku</keyword>
+    <keyword>whisper</keyword>
+    <keyword>japanese</keyword>
+  </keywords>
+
+  <branding>
+    <color type="primary" scheme_preference="light">#a896ff</color>
+    <color type="primary" scheme_preference="dark">#4338ca</color>
+  </branding>
+
+  <releases>
+    <release version="0.1.0" date="2026-06-08">
+      <description>
+        <p>First public release.</p>
+      </description>
+    </release>
+  </releases>
+</component>

@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg width="128" height="128" viewBox="0 0 128 128" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#7b5cff"/>
+      <stop offset="1" stop-color="#4338ca"/>
+    </linearGradient>
+    <linearGradient id="screen" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#1e1b3a"/>
+      <stop offset="1" stop-color="#15132b"/>
+    </linearGradient>
+  </defs>
+
+  <!-- App tile -->
+  <rect x="8" y="8" width="112" height="112" rx="26" fill="url(#bg)"/>
+  <rect x="8" y="8" width="112" height="112" rx="26" fill="#ffffff" opacity="0.06"/>
+
+  <!-- Video "screen" -->
+  <rect x="26" y="30" width="76" height="58" rx="10" fill="url(#screen)"/>
+  <rect x="26" y="30" width="76" height="58" rx="10" fill="none" stroke="#ffffff" stroke-opacity="0.12" stroke-width="2"/>
+
+  <!-- Subtitle lines (closed-caption style) -->
+  <g fill="#ffffff">
+    <rect x="36" y="62" width="34" height="7" rx="3.5"/>
+    <rect x="74" y="62" width="18" height="7" rx="3.5" opacity="0.7"/>
+    <rect x="36" y="74" width="22" height="7" rx="3.5" opacity="0.7"/>
+    <rect x="62" y="74" width="30" height="7" rx="3.5"/>
+  </g>
+
+  <!-- Play accent -->
+  <circle cx="64" cy="48" r="11" fill="#ffffff" opacity="0.92"/>
+  <path d="M60 43 L72 48 L60 53 Z" fill="#4338ca"/>
+
+  <!-- Subtitle "tail" badge -->
+  <path d="M40 88 L52 88 L40 100 Z" fill="url(#screen)"/>
+</svg>

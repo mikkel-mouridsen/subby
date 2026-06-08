@@ -393,16 +393,24 @@ class SubbyWindow(Adw.ApplicationWindow):
         dialog.present(self)
 
     def _show_about(self) -> None:
+        from .. import __version__
+        from .app import APP_ID
+
+        repo = "https://github.com/mikkel-mouridsen/subby"
         about = Adw.AboutDialog(
             application_name="Subby",
-            application_icon="folder-videos-symbolic",
-            developer_name="local",
-            version="0.1.0",
+            application_icon=APP_ID,
+            developer_name="Mikkel Mouridsen",
+            version=__version__,
             comments=(
-                "Download Japanese anime subtitles from jimaku.cc and "
-                "(optionally) sync them with ffsubsync."
+                "Download Japanese anime subtitles from Jimaku, generate them "
+                "from audio with Whisper, sync them, and send them to asbplayer."
             ),
-            website="https://jimaku.cc",
+            website=repo,
+            issue_url=f"{repo}/issues",
+            license_type=Gtk.License.MIT_X11,
+            developers=["Mikkel Mouridsen"],
+            copyright="© 2026 Mikkel Mouridsen",
         )
         about.present(self)
 

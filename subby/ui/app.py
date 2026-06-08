@@ -12,7 +12,7 @@ from gi.repository import Adw, Gio  # noqa: E402
 from ..config import Config  # noqa: E402
 from .window import SubbyWindow  # noqa: E402
 
-APP_ID = "dev.subby.Subby"
+APP_ID = "io.github.mikkel_mouridsen.Subby"
 
 _ACCELS = {
     "win.open-folder": ["<Ctrl>o"],

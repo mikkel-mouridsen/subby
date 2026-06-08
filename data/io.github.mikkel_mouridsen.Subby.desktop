@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Subby
+GenericName=Subtitle Toolkit
+Comment=Download, generate and sync Japanese anime subtitles
+Exec=subby
+Icon=io.github.mikkel_mouridsen.Subby
+Terminal=false
+Categories=AudioVideo;AudioVideoEditing;
+Keywords=subtitle;anime;jimaku;subbing;ffsubsync;whisper;japanese;asbplayer;
+StartupNotify=true
+StartupWMClass=io.github.mikkel_mouridsen.Subby

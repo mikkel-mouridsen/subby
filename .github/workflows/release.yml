@@ -1,0 +1,80 @@
+name: Release
+
+# Tag a release: `git tag v0.1.0 && git push --tags`. This builds the bundles
+# (best-effort) and publishes a GitHub Release with whatever built successfully.
+# The AppImage and Flatpak builds are continue-on-error so a tag always yields a
+# release even while the packaging is still being ironed out.
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  appimage:
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install GTK4 + PyGObject build stack
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            python3-gi python3-gi-cairo gir1.2-gtk-4.0 gir1.2-adw-1 \
+            libgtk-4-1 libadwaita-1-0 python3-pip curl file
+      - name: Build AppImage
+        run: ./packaging/appimage/build.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: appimage
+          path: appimage-build/*.AppImage
+          if-no-files-found: ignore
+
+  flatpak:
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    container:
+      image: ghcr.io/flathub-infra/flatpak-github-actions:gnome-47
+      options: --privileged
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check for vendored deps
+        id: deps
+        run: |
+          if [ -f packaging/flatpak/python3-deps.yaml ]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::python3-deps.yaml not generated yet — run packaging/flatpak/gen-deps.sh. Skipping Flatpak build."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: flathub-infra/flatpak-github-actions/flatpak-builder@master
+        if: steps.deps.outputs.ready == 'true'
+        with:
+          bundle: subby.flatpak
+          manifest-path: packaging/flatpak/io.github.mikkel_mouridsen.Subby.yaml
+          cache-key: flatpak-builder-${{ github.sha }}
+      - uses: actions/upload-artifact@v4
+        if: steps.deps.outputs.ready == 'true'
+        with:
+          name: flatpak
+          path: subby.flatpak
+          if-no-files-found: ignore
+
+  release:
+    needs: [appimage, flatpak]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          merge-multiple: true
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          fail_on_unmatched_files: false
+          files: |
+            artifacts/*.AppImage
+            artifacts/*.flatpak
