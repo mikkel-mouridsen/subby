@@ -1,0 +1,27 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.eggs/
+build/
+dist/
+
+# Virtual environments
+.venv/
+venv/
+
+# Packaging build output
+*.AppImage
+*.flatpak
+.flatpak-builder/
+flatpak-build/
+appimage-build/
+*.pkg.tar.zst
+pkg/
+src/
+
+# Editor / OS
+.idea/
+.vscode/
+*.swp
+.DS_Store

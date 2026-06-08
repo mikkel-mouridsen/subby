@@ -1,0 +1,46 @@
+[project]
+name = "subby"
+version = "0.1.0"
+description = "GTK4 helper that downloads Japanese anime subtitles from Jimaku and (optionally) syncs them with ffsubsync."
+requires-python = ">=3.10"
+dependencies = [
+    "requests>=2.30",
+    "ffsubsync>=0.4.25",
+    "py7zr>=0.20",
+    "faster-whisper>=1.0",
+    "yt-dlp>=2024.1",
+    # yt-dlp's challenge solver, vendored as a pinned dependency. YouTube requires
+    # solving a JS "n challenge" to expose audio/video formats; without a solver
+    # only image formats are offered. Runs locally via a JS runtime (deno/node) —
+    # no runtime download of remote components. Requires deno or node on PATH.
+    "yt-dlp-ejs>=0.8",
+    # Lets yt-dlp read the key from gnome-keyring / the freedesktop secret service
+    # so it can decrypt Chromium-based browser cookies (Brave/Chrome) for YouTube
+    # auth. Linux-only; macOS/Windows use their native keychains directly.
+    "secretstorage>=3.3; platform_system == 'Linux'",
+    # CUDA runtime libs faster-whisper / CTranslate2 dlopen at transcribe time.
+    # Linux-x86_64 only — pip has no wheels for these on macOS or aarch64.
+    # We preload them from their site-packages paths in subby.transcribe.faster_whisper.
+    "nvidia-cublas-cu12; platform_system == 'Linux' and platform_machine == 'x86_64'",
+    "nvidia-cudnn-cu12>=9,<10; platform_system == 'Linux' and platform_machine == 'x86_64'",
+    # webrtcvad (an ffsubsync dep, last released 2017) imports pkg_resources at
+    # module load. setuptools removed pkg_resources in 81, so pin under that
+    # until upstream stops using the legacy API.
+    "setuptools<81",
+]
+
+[project.scripts]
+subby = "subby.__main__:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["subby"]
+
+# Tell uv to use the system Python so PyGObject (GTK4/libadwaita bindings)
+# resolves against the system install. PyPI's PyGObject would otherwise need
+# extra build deps just to bind to the same system libraries.
+[tool.uv]
+python-preference = "only-system"
