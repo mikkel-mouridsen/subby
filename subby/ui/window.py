@@ -51,8 +51,14 @@ class SubbyWindow(Adw.ApplicationWindow):
 
     def _start_asbplayer_server(self) -> None:
         try:
-            self.asbplayer.start()
+            used_fallback = self.asbplayer.start()
             self.log(f"asbplayer server listening on {self.asbplayer.ws_url}")
+            if used_fallback:
+                self.toast(
+                    f"asbplayer port {self.asbplayer.preferred_port} was busy — "
+                    f"using {self.asbplayer.port}. Point asbplayer at "
+                    f"{self.asbplayer.ws_url}."
+                )
         except AsbPlayerError as exc:
             self.log(f"asbplayer server: {exc}")
             self.toast(str(exc))

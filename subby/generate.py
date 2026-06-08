@@ -44,7 +44,7 @@ def fit_filename(stem: str, suffix: str, max_bytes: int) -> str:
         budget = 1
     encoded = stem.encode("utf-8")
     if len(encoded) <= budget:
-        return stem
+        return stem or "audio"
     trimmed = encoded[:budget].decode("utf-8", "ignore").rstrip()
     return trimmed or "audio"
 

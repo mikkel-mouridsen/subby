@@ -16,7 +16,7 @@ import re
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
-from .config import CONFIG_DIR
+from .config import CONFIG_DIR, atomic_write_text
 
 LIBRARY_FILE = CONFIG_DIR / "library.json"
 
@@ -86,10 +86,9 @@ class Library:
                 continue
 
     def save(self) -> None:
-        self._path.parent.mkdir(parents=True, exist_ok=True)
-        self._path.write_text(
+        atomic_write_text(
+            self._path,
             json.dumps([asdict(e) for e in self._entries], indent=2),
-            encoding="utf-8",
         )
 
     # -- queries -------------------------------------------------------

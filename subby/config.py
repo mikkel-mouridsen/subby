@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import os
+import tempfile
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
@@ -15,6 +16,35 @@ def _xdg_config_home() -> Path:
 
 CONFIG_DIR = _xdg_config_home() / "subby"
 CONFIG_FILE = CONFIG_DIR / "config.json"
+
+
+def atomic_write_text(path: Path, text: str, *, mode: int | None = None) -> None:
+    """Write `text` to `path` so a crash mid-write can't leave a truncated file.
+
+    Writes to a temp file in the same directory, fsyncs it, then atomically
+    renames it over the target. Used for config.json and library.json so a
+    power loss or kill never corrupts the user's settings or subtitle index.
+    """
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(dir=str(path.parent), prefix=f".{path.name}.", suffix=".tmp")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            fh.write(text)
+            fh.flush()
+            os.fsync(fh.fileno())
+        if mode is not None:
+            try:
+                os.chmod(tmp, mode)
+            except OSError:
+                pass
+        os.replace(tmp, path)
+    except BaseException:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
 
 
 @dataclass
@@ -70,9 +100,7 @@ class Config:
         return cls(**{k: v for k, v in data.items() if k in known})
 
     def save(self) -> None:
-        CONFIG_DIR.mkdir(parents=True, exist_ok=True)
-        CONFIG_FILE.write_text(json.dumps(asdict(self), indent=2), encoding="utf-8")
-        try:
-            CONFIG_FILE.chmod(0o600)
-        except OSError:
-            pass
+        # 0o600: the file holds the Jimaku API key, so keep it owner-only.
+        atomic_write_text(
+            CONFIG_FILE, json.dumps(asdict(self), indent=2), mode=0o600
+        )

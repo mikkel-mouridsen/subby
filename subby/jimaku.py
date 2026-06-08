@@ -18,6 +18,10 @@ class AuthError(JimakuError):
     pass
 
 
+class NetworkError(JimakuError):
+    """Raised when Jimaku can't be reached at all (offline, DNS, timeout)."""
+
+
 class RateLimited(JimakuError):
     def __init__(self, retry_after: float) -> None:
         super().__init__(f"rate limited; retry in {retry_after:.1f}s")
@@ -69,12 +73,25 @@ class FileEntry:
         )
 
 
+_OFFLINE_HINT = (
+    "Couldn't reach jimaku.cc — check your internet connection and try again."
+)
+
+
 class JimakuClient:
-    def __init__(self, api_key: str, *, timeout: float = 30.0) -> None:
+    def __init__(
+        self,
+        api_key: str,
+        *,
+        timeout: float = 30.0,
+        connect_timeout: float = 8.0,
+    ) -> None:
         if not api_key:
             raise AuthError("API key is required")
         self.api_key = api_key
-        self.timeout = timeout
+        # requests accepts a (connect, read) tuple: fail fast when the host is
+        # unreachable (offline / DNS), but allow a slow CDN to keep streaming.
+        self.timeout: tuple[float, float] = (connect_timeout, timeout)
         self._session = requests.Session()
         self._session.headers.update(
             {
@@ -86,7 +103,10 @@ class JimakuClient:
 
     def _get(self, path: str, params: dict | None = None) -> requests.Response:
         url = f"{API_BASE}{path}"
-        resp = self._session.get(url, params=params, timeout=self.timeout)
+        try:
+            resp = self._session.get(url, params=params, timeout=self.timeout)
+        except (requests.ConnectionError, requests.Timeout) as exc:
+            raise NetworkError(_OFFLINE_HINT) from exc
         if resp.status_code == 401:
             raise AuthError("invalid API key")
         if resp.status_code == 429:
@@ -120,9 +140,12 @@ class JimakuClient:
 
     def download(self, url: str) -> bytes:
         # The download URL is a CDN URL — don't send the Authorization header to it.
-        resp = requests.get(
-            url, timeout=self.timeout, headers={"User-Agent": USER_AGENT}
-        )
+        try:
+            resp = requests.get(
+                url, timeout=self.timeout, headers={"User-Agent": USER_AGENT}
+            )
+        except (requests.ConnectionError, requests.Timeout) as exc:
+            raise NetworkError(_OFFLINE_HINT) from exc
         if not resp.ok:
             raise JimakuError(f"download failed HTTP {resp.status_code}")
         return resp.content

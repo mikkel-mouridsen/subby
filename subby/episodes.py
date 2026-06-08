@@ -17,11 +17,18 @@ class ArchiveError(RuntimeError):
 _SXXEXX_RE = re.compile(r"[Ss](\d{1,2})[._ ]?[Ee](\d{1,3})(?:[._ ]?[Ee](\d{1,3}))?")
 _DASH_NUM_RE = re.compile(r"-\s*(\d{1,3})(?:v\d+)?(?:[\s._]|$)")
 _E_PREFIX_RE = re.compile(r"(?:^|[\s._\[\]])[Ee][Pp]?\.?[\s_]?(\d{1,3})(?:v\d+)?(?:[\s._\]]|$)")
-_BARE_NUM_RE = re.compile(r"(?:^|[\s._\[\]])(\d{1,3})(?:v\d+)?(?:[\s._\]]|$)")
+# Trailing boundary is a lookahead so two adjacent numbers (e.g. "03 07") are
+# both found — otherwise the separator is consumed and the second is missed,
+# making a genuinely ambiguous name look like it has a single episode number.
+_BARE_NUM_RE = re.compile(r"(?:^|[\s._\[\]])(\d{1,3})(?:v\d+)?(?=[\s._\]]|$)")
 
 # Common noise tokens that look like numbers but are not episode numbers.
+# Resolutions (480..4320) are noise even bare — nobody numbers an episode 1080.
+# Bit-depths (8/10/12/14/16) are only noise when they carry a unit suffix, so a
+# bare "12" in "Show - 12" stays a candidate episode number instead of being
+# swallowed as if it were "12bit".
 _NOISE_TOKENS = re.compile(
-    r"\b(?:480|540|720|1080|1440|2160|4320|8|10|12|14|16)(?:bit|p|i)?\b",
+    r"\b(?:(?:480|540|720|1080|1440|2160|4320)(?:bit|p|i)?|(?:8|10|12|14|16)(?:bit|p|i))\b",
     re.IGNORECASE,
 )
 
@@ -204,17 +211,54 @@ def target_subtitle_path(video: Path, sub_ext: str, language_tag: str = "jpn") -
     return video.with_suffix("").with_name(f"{video.stem}.{language_tag}{sub_ext}")
 
 
+def _is_junk_member(full_name: str) -> bool:
+    """True for archive entries that aren't real content: macOS resource forks
+    (`__MACOSX/...`, AppleDouble `._name`) and dotfiles."""
+    parts = Path(full_name).parts
+    if any(p == "__MACOSX" for p in parts):
+        return True
+    base = Path(full_name).name
+    return base.startswith("._") or base in (".DS_Store",)
+
+
+def _dedupe_members(
+    raw: list[tuple[str, bytes]],
+) -> list[tuple[str, bytes]]:
+    """Collapse subtitle members extracted from (possibly nested) folders.
+
+    Archives that ship the same track in several folders (e.g. `srt/` and
+    `ass/`, or per-season subfolders) would otherwise surface duplicate
+    candidates. We key on (basename, content): identical files collapse to one,
+    while genuinely different tracks with the same name are both kept so the
+    user can still choose between them.
+    """
+    out: list[tuple[str, bytes]] = []
+    seen: set[tuple[str, int]] = set()
+    for name, data in raw:
+        key = (name, hash(data))
+        if key in seen:
+            continue
+        seen.add(key)
+        out.append((name, data))
+    return out
+
+
 def extract_subtitle_members(blob: bytes, archive_name: str) -> list[tuple[str, bytes]]:
     """Return [(basename, bytes), ...] for subtitle files inside the archive.
+
+    Recurses into nested folders (names are flattened to their basename),
+    skips macOS resource-fork junk, and dedupes identical members.
 
     Raises ArchiveError on unsupported formats or corrupt archives.
     """
     ext = archive_extension(archive_name)
     if ext == ".zip":
-        return _extract_zip(blob)
-    if ext == ".7z":
-        return _extract_7z(blob)
-    raise ArchiveError(f"Unsupported archive format: {ext or archive_name}")
+        raw = _extract_zip(blob)
+    elif ext == ".7z":
+        raw = _extract_7z(blob)
+    else:
+        raise ArchiveError(f"Unsupported archive format: {ext or archive_name}")
+    return _dedupe_members(raw)
 
 
 def _extract_zip(blob: bytes) -> list[tuple[str, bytes]]:
@@ -223,6 +267,8 @@ def _extract_zip(blob: bytes) -> list[tuple[str, bytes]]:
             out: list[tuple[str, bytes]] = []
             for info in zf.infolist():
                 if info.is_dir():
+                    continue
+                if _is_junk_member(info.filename):
                     continue
                 if not is_subtitle_file(info.filename):
                     continue
@@ -244,7 +290,9 @@ def _extract_7z(blob: bytes) -> list[tuple[str, bytes]]:
         with py7zr.SevenZipFile(io.BytesIO(blob)) as zf:
             wanted = [
                 name for name in zf.getnames()
-                if is_subtitle_file(name) and not name.endswith("/")
+                if is_subtitle_file(name)
+                and not name.endswith("/")
+                and not _is_junk_member(name)
             ]
             if not wanted:
                 return []

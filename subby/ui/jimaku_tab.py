@@ -683,6 +683,25 @@ class JimakuTab(Gtk.Box):
             return
 
         match = match_item.match
+
+        # In archive mode the candidates are the extracted members, not the
+        # entry's raw files. Build synthetic FileEntry rows (url is a stand-in
+        # key) and keep the bytes on the side so "Use selected" writes the
+        # extracted data instead of downloading a URL.
+        active = self.state.active_archive
+        members = (
+            self._archive_members_cache.get(active.url) if active is not None else None
+        )
+        archive_data: dict[str, bytes] = {}
+        archive_files: list[FileEntry] = []
+        if members is not None:
+            for idx, (name, data) in enumerate(members):
+                key = f"archive://{idx}"
+                archive_files.append(
+                    FileEntry(name=name, url=key, size=len(data), last_modified="")
+                )
+                archive_data[key] = data
+
         dialog = Adw.Dialog()
         dialog.set_title(
             f"Subtitle for episode {match.episode:02d}" if match.episode is not None
@@ -738,19 +757,27 @@ class JimakuTab(Gtk.Box):
         frame.set_child(scroll)
         content.append(frame)
 
+        source_files = archive_files if members is not None else self._files_cache
+
         def refresh() -> None:
             store.remove_all()
             ep = match.episode
             only_ep = filter_ep.get_active() and ep is not None
             preselect_idx: int | None = None
-            for f in self._files_cache:
+            for f in source_files:
                 if not is_subtitle_file(f.name):
                     continue
                 fi = FileItem(f)
                 if only_ep and fi.episode != ep:
                     continue
                 store.append(fi)
-                if match.sub_url and f.url == match.sub_url:
+                # Archive matches carry no url, so preselect by name in that mode.
+                is_current = (
+                    f.name == match.sub_name
+                    if members is not None
+                    else (match.sub_url and f.url == match.sub_url)
+                )
+                if is_current:
                     preselect_idx = store.get_n_items() - 1
             if preselect_idx is not None:
                 selection.set_selected(preselect_idx)
@@ -765,10 +792,15 @@ class JimakuTab(Gtk.Box):
                 return
             item: FileItem = store.get_item(pos)
             match.sub_name = item.file.name
-            match.sub_url = item.file.url
             match.sub_ext = subtitle_extension(item.file.name)
-            match.sub_data = None
-            match.sub_archive = None
+            if members is not None:
+                match.sub_url = None
+                match.sub_data = archive_data.get(item.file.url)
+                match.sub_archive = active.name if active is not None else None
+            else:
+                match.sub_url = item.file.url
+                match.sub_data = None
+                match.sub_archive = None
             match.status = "matched"
             self._refresh_match_row(match)
             self._update_state()

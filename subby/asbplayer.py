@@ -37,8 +37,12 @@ class AsbPlayerServer:
     """A loopback WebSocket server that asbplayer connects to. Construct once,
     `start()` it, and keep it for the app's lifetime."""
 
+    # How many consecutive ports to try if the preferred one is busy.
+    _PORT_SCAN = 10
+
     def __init__(self, port: int = DEFAULT_PORT) -> None:
-        self.port = port or DEFAULT_PORT
+        self.preferred_port = port or DEFAULT_PORT
+        self.port = self.preferred_port
         self._server: Soup.Server | None = None
         self._clients: set[Soup.WebsocketConnection] = set()
 
@@ -60,24 +64,40 @@ class AsbPlayerServer:
         return f"ws://127.0.0.1:{self.port}{_WS_PATH}"
 
     def start(self) -> None:
-        """Bind the server. Idempotent. Raises AsbPlayerError if the port is
-        unavailable (e.g. asbplayer's own Go server is already on it)."""
+        """Bind the server. Idempotent. Tries the preferred port first, then a
+        small range above it so a stale instance or asbplayer's own Go server
+        holding the port doesn't stop Subby from starting. `self.port` is updated
+        to the port actually bound. Raises AsbPlayerError only if the whole range
+        is unavailable.
+
+        Returns whether a non-preferred (fallback) port had to be used, so the
+        caller can tell the user to repoint asbplayer.
+        """
         if self._server is not None:
-            return
+            return False
         server = Soup.Server()
         server.add_websocket_handler(_WS_PATH, None, None, self._on_connect, None)
-        try:
-            ok = server.listen_local(self.port, Soup.ServerListenOptions.IPV4_ONLY)
-        except GLib.Error as exc:
-            raise AsbPlayerError(
-                f"Couldn't start the asbplayer server on port {self.port}: "
-                f"{exc.message}. Another program may already be using that port."
-            ) from exc
-        if not ok:
-            raise AsbPlayerError(
-                f"Couldn't start the asbplayer server on port {self.port}."
-            )
-        self._server = server
+
+        last_err = ""
+        for candidate in range(
+            self.preferred_port, self.preferred_port + self._PORT_SCAN
+        ):
+            try:
+                ok = server.listen_local(candidate, Soup.ServerListenOptions.IPV4_ONLY)
+            except GLib.Error as exc:
+                last_err = exc.message
+                continue
+            if ok:
+                self.port = candidate
+                self._server = server
+                return candidate != self.preferred_port
+
+        tail = f" ({last_err})" if last_err else ""
+        raise AsbPlayerError(
+            f"Couldn't start the asbplayer server on ports "
+            f"{self.preferred_port}–{self.preferred_port + self._PORT_SCAN - 1}{tail}. "
+            "Another program may be using them."
+        )
 
     def stop(self) -> None:
         if self._server is not None:

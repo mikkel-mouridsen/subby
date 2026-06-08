@@ -17,11 +17,15 @@ def _fmt_timestamp(seconds: float) -> str:
 
 def format_srt(segments: Iterable[Segment]) -> str:
     lines: list[str] = []
-    for i, seg in enumerate(segments, start=1):
+    index = 0
+    for seg in segments:
         text = seg.text.strip()
         if not text:
             continue
-        lines.append(str(i))
+        # Number only the cues we keep, so skipping a blank segment doesn't leave
+        # a gap in the sequence (SRT indices should run 1, 2, 3, …).
+        index += 1
+        lines.append(str(index))
         lines.append(f"{_fmt_timestamp(seg.start)} --> {_fmt_timestamp(seg.end)}")
         lines.append(text)
         lines.append("")
