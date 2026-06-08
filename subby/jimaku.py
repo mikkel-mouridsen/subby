@@ -7,7 +7,7 @@ from typing import Iterable
 import requests
 
 API_BASE = "https://jimaku.cc/api"
-USER_AGENT = "subby/0.1 (+https://github.com/local/subby)"
+USER_AGENT = "subby/0.1 (+https://github.com/mikkel-mouridsen/subby)"
 
 
 class JimakuError(RuntimeError):
